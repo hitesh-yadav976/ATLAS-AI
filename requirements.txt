@@ -1,0 +1,39 @@
+
+fastapi==0.115.12
+# use of backend api
+
+uvicorn[standard]==0.34.2
+# use to run these api 
+
+jinja2==3.1.6
+# for dynamic ui like chat etc
+
+pydantic-settings==2.8.1
+# manage application configeration like keys env database url
+
+boto3==1.37.38
+#allow application to interact with aws 
+
+psycopg[binary,pool]==3.2.6
+# postgre SQL database adapter for python
+
+pypdf==5.4.0
+# use to read extract data from pdf 
+
+python-docx==1.1.2
+# use to create modify word .docx document
+
+httpx==0.28.1
+# allow backend to communicate with external api
+
+langgraph>=0.2,<2
+# - A framework for  Helps coordinate multiple AI steps, manage conversation state, implement memory, and control agent execution.
+
+pinecone>=5,<9
+# vector database to store and search vector embendings
+
+python-dotenv==1.0.1
+# load env item to pyhton 
+
+# Agent observability (optional at runtime)
+# glassflow-rius>=1.0,<2.0
