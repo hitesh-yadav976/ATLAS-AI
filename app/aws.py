@@ -1,9 +1,12 @@
-import json
 from functools import lru_cache
 import boto3
+from botocore.config import Config
 from app.config import settings
 from app.observability import trace
-from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai import (
+    ChatGoogleGenerativeAI,
+    GoogleGenerativeAIEmbeddings,
+)
 
 @lru_cache
 def client(service):
@@ -12,25 +15,40 @@ def client(service):
     # (recommended for ECS task roles and other deployed environments).
     if bool(s.aws_access_key_id) != bool(s.aws_secret_access_key):
         raise ValueError('Set both AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY, or neither.')
-    options = {'region_name': s.aws_region}
+    region = s.s3_region if service == 's3' else s.aws_region
+    options = {'region_name': region}
     if s.aws_access_key_id and s.aws_secret_access_key:
         options.update(aws_access_key_id=s.aws_access_key_id,
                        aws_secret_access_key=s.aws_secret_access_key)
-       
+    if service == 's3':
+        options['config'] = Config(signature_version='s3v4')
+
     return boto3.client(service, **options)
 
 
 @trace("embed")
 def embed(text):
-    
-    return text
+    s = settings()
+    if not s.google_api_key:
+        raise RuntimeError("GOOGLE_API_KEY is missing from .env")
+    return embedding_model().embed_query(text)
 
-
-
-
+@lru_cache(maxsize=1)
+def embedding_model():
+    s = settings()
+    if not s.google_api_key:
+        raise RuntimeError("GOOGLE_API_KEY is missing from .env")
+    return GoogleGenerativeAIEmbeddings(
+        model=s.gemini_embed_model,
+        api_key=s.google_api_key,
+        output_dimensionality=s.embed_dim,
+    )
 
 @trace("answer")
 def answer(question, evidence, history=None):
+    s = settings()
+    if not s.google_api_key:
+        raise RuntimeError("GOOGLE_API_KEY is missing from .env")
 
     system = (
         'You are Atlas, an enterprise knowledge assistant. '
@@ -53,7 +71,8 @@ def answer(question, evidence, history=None):
     )
 
     llm = ChatGoogleGenerativeAI(
-        model=settings().GEMINI_chat_model,
+        model=s.gemini_chat_model,
+        api_key=s.google_api_key,
         temperature=0.1,
         max_tokens=750
     )
@@ -63,4 +82,15 @@ def answer(question, evidence, history=None):
         ("human", prompt)
     ])
 
-    return response.content
+    content = response.content
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        text = "".join(
+            part["text"]
+            for part in content
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+        )
+        if text:
+            return text
+    raise TypeError("Gemini chat response did not contain text content")

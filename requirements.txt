@@ -29,7 +29,8 @@ httpx==0.28.1
 langgraph>=0.2,<2
 # - A framework for  Helps coordinate multiple AI steps, manage conversation state, implement memory, and control agent execution.
 
-pinecone>=5,<9
+# Documents API support for schema-defined indexes.
+pinecone>=10.1,<12
 # vector database to store and search vector embendings
 
 python-dotenv==1.0.1

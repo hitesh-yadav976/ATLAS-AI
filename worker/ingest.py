@@ -3,7 +3,7 @@ import logging
 from pathlib import Path
 from docx import Document
 from pypdf import PdfReader
-from app.aws import client, embed
+from app.aws import client
 from app.vector import upsert
 from app.config import settings
 from app.db import connection, audit
@@ -54,14 +54,13 @@ def process_s3_key(key):
         pages=parse(blob,Path(key).suffix.lower())
         parts=[(page,part) for page,text in pages for part in chunks(text)]
         if not parts: raise ValueError('No extractable text; scanned PDFs need Textract OCR')
-        vectors=[]
+        documents=[]
         for i,(page,part) in enumerate(parts):
-            vectors.append({'id':f'{doc["id"]}:{doc["current_version"]}:{i}',
-                'values':embed(part),'metadata':{'document_id':str(doc['id']),
-                'title':doc['title'],'page':page,'text':part,
-                'owner_sub':doc['owner_sub'],'allowed_groups':doc['allowed_groups']}})
-        # Keep batches small; Pinecone metadata must fit the index's limits.
-        for i in range(0,len(vectors),50): upsert(doc['tenant_id'],vectors[i:i+50])
+            documents.append({'_id':f'{doc["id"]}:{doc["current_version"]}:{i}',
+                'document_id':str(doc['id']),'chunk_text':part,
+                'title':doc['title'],'page':page,
+                'owner_sub':doc['owner_sub'],'allowed_groups':doc['allowed_groups']})
+        for i in range(0,len(documents),50): upsert(doc['tenant_id'],documents[i:i+50])
         with connection() as conn:
             conn.execute("UPDATE documents SET status='ready' WHERE id=%s",(doc['id'],))
             audit(conn,doc['owner_sub'],doc['tenant_id'],'ingest_ready',{'document_id':str(doc['id']),'chunks':len(parts)})
